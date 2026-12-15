@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:icon="@drawable/cart3r_icon"
+        android:icon="@drawable/file_0000000005d082118ca0e7ebb8602c69"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="CART3R AI"
         android:usesCleartextTraffic="false">
