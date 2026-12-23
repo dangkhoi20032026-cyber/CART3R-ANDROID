@@ -30,10 +30,11 @@ import java.util.Locale;
 public class Cart3rActivity extends Activity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
-private static final int CAMERA_REQUEST = 1002;
-private static final int CAMERA_PERMISSION_REQUEST = 1003;
-private static final int WEB_PERMISSION_REQUEST = 1004;
-private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
+    private static final int CAMERA_REQUEST = 1002;
+    private static final int CAMERA_PERMISSION_REQUEST = 1003;
+    private static final int WEB_PERMISSION_REQUEST = 1004;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
+    private static final int MICROPHONE_PERMISSION_REQUEST = 1006;
 
     private WebView webView;
     private TextToSpeech textToSpeech;
@@ -45,6 +46,8 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
     private Uri cameraUri;
 
     private boolean waitingForCameraPermission = false;
+    private boolean waitingForMicrophonePermission = false;
+
     private PermissionRequest pendingWebPermission;
     private String[] pendingWebResources;
 
@@ -73,8 +76,8 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
             public boolean onShowFileChooser(
                     WebView view,
                     ValueCallback<Uri[]> callback,
-                    FileChooserParams params
-            ) {
+                    FileChooserParams params) {
+
                 if (fileCallback != null) {
                     fileCallback.onReceiveValue(null);
                 }
@@ -94,13 +97,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                 } catch (Exception e) {
                     fileCallback = null;
                     callback.onReceiveValue(null);
-
-                    Toast.makeText(
-                            Cart3rActivity.this,
-                            "Không mở được thư viện ảnh.",
-                            Toast.LENGTH_LONG
-                    ).show();
-
+                    showToast("Không mở được thư viện ảnh.");
                     return false;
                 }
             }
@@ -111,9 +108,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
             }
 
             @Override
-            public void onPermissionRequestCanceled(
-                    PermissionRequest request
-            ) {
+            public void onPermissionRequestCanceled(PermissionRequest request) {
                 if (pendingWebPermission == request) {
                     pendingWebPermission = null;
                     pendingWebResources = null;
@@ -121,10 +116,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
             }
         });
 
-        webView.addJavascriptInterface(
-                new Cart3rBridge(),
-                "Cart3rTTS"
-        );
+        webView.addJavascriptInterface(new Cart3rBridge(), "Cart3rTTS");
 
         textToSpeech = new TextToSpeech(
                 getApplicationContext(),
@@ -154,10 +146,39 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
         requestNotificationPermission();
     }
 
+    private void showToast(String message) {
+        mainHandler.post(() ->
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        );
+    }
+
+    // MICROPHONE
+
+    private void requestMicrophonePermission() {
+        if (Build.VERSION.SDK_INT < 23
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+
+            showToast("Micro đã được cho phép.");
+            return;
+        }
+
+        if (waitingForMicrophonePermission) {
+            return;
+        }
+
+        waitingForMicrophonePermission = true;
+
+        requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO},
+                MICROPHONE_PERMISSION_REQUEST
+        );
+    }
+
     // CAMERA
 
     private void openCamera() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+        if (Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
 
@@ -167,7 +188,6 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                     new String[]{Manifest.permission.CAMERA},
                     CAMERA_PERMISSION_REQUEST
             );
-
             return;
         }
 
@@ -177,12 +197,10 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
     private void launchCamera() {
         try {
             ContentValues values = new ContentValues();
-
             values.put(
                     MediaStore.Images.Media.DISPLAY_NAME,
                     "CART3R_" + System.currentTimeMillis() + ".jpg"
             );
-
             values.put(
                     MediaStore.Images.Media.MIME_TYPE,
                     "image/jpeg"
@@ -204,15 +222,8 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                 throw new Exception("Không tạo được vị trí lưu ảnh.");
             }
 
-            Intent intent = new Intent(
-                    MediaStore.ACTION_IMAGE_CAPTURE
-            );
-
-            intent.putExtra(
-                    MediaStore.EXTRA_OUTPUT,
-                    cameraUri
-            );
-
+            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
             intent.addFlags(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                     | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -222,16 +233,11 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
 
         } catch (Exception e) {
             cameraUri = null;
-
-            Toast.makeText(
-                    this,
-                    "Không mở được camera: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
+            showToast("Không mở được camera: " + e.getMessage());
         }
     }
 
-    // WEBVIEW CAMERA / MICROPHONE PERMISSIONS
+    // WEBVIEW PERMISSIONS
 
     private void handleWebPermission(PermissionRequest request) {
         if (isFinishing() || isDestroyed()) {
@@ -243,17 +249,13 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
         List<String> allowedResources = new ArrayList<>();
 
         for (String resource : request.getResources()) {
-
             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
                 allowedResources.add(resource);
 
                 if (Build.VERSION.SDK_INT >= 23
                         && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         != PackageManager.PERMISSION_GRANTED) {
-
-                    androidPermissions.add(
-                            Manifest.permission.RECORD_AUDIO
-                    );
+                    androidPermissions.add(Manifest.permission.RECORD_AUDIO);
                 }
 
             } else if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
@@ -262,10 +264,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                 if (Build.VERSION.SDK_INT >= 23
                         && checkSelfPermission(Manifest.permission.CAMERA)
                         != PackageManager.PERMISSION_GRANTED) {
-
-                    androidPermissions.add(
-                            Manifest.permission.CAMERA
-                    );
+                    androidPermissions.add(Manifest.permission.CAMERA);
                 }
             }
         }
@@ -275,9 +274,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
             return;
         }
 
-        String[] resources = allowedResources.toArray(
-                new String[0]
-        );
+        String[] resources = allowedResources.toArray(new String[0]);
 
         if (androidPermissions.isEmpty()) {
             request.grant(resources);
@@ -297,42 +294,36 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
         );
     }
 
-    private void requestMicrophonePermission() {
-        if (Build.VERSION.SDK_INT < 23) {
+    private void finishWebPermission(boolean granted) {
+        if (pendingWebPermission == null) {
             return;
         }
 
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED) {
+        PermissionRequest request = pendingWebPermission;
+        String[] resources = pendingWebResources;
 
-            Toast.makeText(
-                    this,
-                    "Micro đã được cho phép.",
-                    Toast.LENGTH_SHORT
-            ).show();
+        pendingWebPermission = null;
+        pendingWebResources = null;
 
+        if (granted && resources != null) {
+            request.grant(resources);
         } else {
-            requestPermissions(
-                    new String[]{Manifest.permission.RECORD_AUDIO},
-                    WEB_PERMISSION_REQUEST
-            );
+            request.deny();
+            showToast("Bạn chưa cấp quyền Micro hoặc Camera.");
         }
     }
 
     // NOTIFICATIONS
 
     private void requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
 
-                requestPermissions(
-                        new String[]{
-                                Manifest.permission.POST_NOTIFICATIONS
-                        },
-                        NOTIFICATION_PERMISSION_REQUEST
-                );
-            }
+            requestPermissions(
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    NOTIFICATION_PERMISSION_REQUEST
+            );
         }
     }
 
@@ -348,16 +339,14 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
 
         new Thread(() -> {
             try {
-                InputStream input = getContentResolver()
-                        .openInputStream(resultUri);
+                InputStream input =
+                        getContentResolver().openInputStream(resultUri);
 
                 if (input == null) {
                     throw new Exception("Không đọc được ảnh.");
                 }
 
-                ByteArrayOutputStream output =
-                        new ByteArrayOutputStream();
-
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
                 int count;
 
@@ -372,8 +361,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                         android.util.Base64.NO_WRAP
                 );
 
-                String dataUrl =
-                        "data:image/jpeg;base64," + base64;
+                String dataUrl = "data:image/jpeg;base64," + base64;
 
                 mainHandler.post(() -> {
                     if (webView != null) {
@@ -391,13 +379,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                 });
 
             } catch (Exception e) {
-                mainHandler.post(() ->
-                        Toast.makeText(
-                                this,
-                                "Không xử lý được ảnh camera.",
-                                Toast.LENGTH_LONG
-                        ).show()
-                );
+                showToast("Không xử lý được ảnh camera.");
             }
         }).start();
     }
@@ -411,19 +393,12 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
 
         if (textToSpeech == null || !ttsReady) {
             pendingText = text;
-
-            Toast.makeText(
-                    this,
-                    "Bộ đọc đang khởi động hoặc chưa có giọng tiếng Việt.",
-                    Toast.LENGTH_LONG
-            ).show();
-
+            showToast("Bộ đọc đang khởi động hoặc chưa có giọng tiếng Việt.");
             return;
         }
 
         textToSpeech.setSpeechRate(0.95f);
         textToSpeech.setPitch(1.0f);
-
         textToSpeech.speak(
                 text,
                 TextToSpeech.QUEUE_FLUSH,
@@ -445,7 +420,6 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
         public void stop() {
             mainHandler.post(() -> {
                 pendingText = "";
-
                 if (textToSpeech != null) {
                     textToSpeech.stop();
                 }
@@ -459,9 +433,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
 
         @JavascriptInterface
         public void openCamera() {
-            mainHandler.post(() ->
-                    Cart3rActivity.this.openCamera()
-            );
+            mainHandler.post(() -> Cart3rActivity.this.openCamera());
         }
 
         @JavascriptInterface
@@ -478,62 +450,45 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
     public void onRequestPermissionsResult(
             int requestCode,
             String[] permissions,
-            int[] grantResults
-    ) {
+            int[] grantResults) {
+
         super.onRequestPermissionsResult(
-                requestCode,
-                permissions,
-                grantResults
+                requestCode, permissions, grantResults
         );
 
-        if (requestCode == CAMERA_PERMISSION_REQUEST) {
-            boolean granted =
-                    grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        boolean granted = grantResults.length > 0;
 
-            if (granted && waitingForCameraPermission) {
-                waitingForCameraPermission = false;
+        for (int result : grantResults) {
+            if (result != PackageManager.PERMISSION_GRANTED) {
+                granted = false;
+                break;
+            }
+        }
+
+        if (requestCode == MICROPHONE_PERMISSION_REQUEST) {
+            waitingForMicrophonePermission = false;
+
+            if (granted) {
+                showToast("Đã cấp quyền Micro. Hãy thử ghi âm lại.");
+            } else {
+                showToast("Bạn chưa cấp quyền Micro cho CART3R.");
+            }
+            return;
+        }
+
+        if (requestCode == CAMERA_PERMISSION_REQUEST) {
+            waitingForCameraPermission = false;
+
+            if (granted) {
                 launchCamera();
             } else {
-                waitingForCameraPermission = false;
-
-                Toast.makeText(
-                        this,
-                        "Bạn chưa cấp quyền Camera.",
-                        Toast.LENGTH_LONG
-                ).show();
+                showToast("Bạn chưa cấp quyền Camera.");
             }
-
             return;
         }
 
         if (requestCode == WEB_PERMISSION_REQUEST) {
-            if (pendingWebPermission != null) {
-                boolean allGranted = grantResults.length > 0;
-
-                for (int result : grantResults) {
-                    if (result != PackageManager.PERMISSION_GRANTED) {
-                        allGranted = false;
-                        break;
-                    }
-                }
-
-                if (allGranted && pendingWebResources != null) {
-                    pendingWebPermission.grant(
-                            pendingWebResources
-                    );
-                } else {
-                    pendingWebPermission.deny();
-                    Toast.makeText(
-                            this,
-                            "Bạn chưa cấp quyền Micro hoặc Camera.",
-                            Toast.LENGTH_LONG
-                    ).show();
-                }
-
-                pendingWebPermission = null;
-                pendingWebResources = null;
-            }
+            finishWebPermission(granted);
         }
     }
 
@@ -543,20 +498,15 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
     protected void onActivityResult(
             int requestCode,
             int resultCode,
-            Intent data
-    ) {
-        super.onActivityResult(
-                requestCode,
-                resultCode,
-                data
-        );
+            Intent data) {
+
+        super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == FILE_CHOOSER_REQUEST) {
             Uri[] results = null;
 
             if (resultCode == RESULT_OK && data != null) {
                 Uri selected = data.getData();
-
                 if (selected != null) {
                     results = new Uri[]{selected};
                 }
@@ -566,7 +516,6 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                 fileCallback.onReceiveValue(results);
                 fileCallback = null;
             }
-
             return;
         }
 
@@ -575,12 +524,7 @@ private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
                 sendCameraImageToWeb();
             } else {
                 cameraUri = null;
-
-                Toast.makeText(
-                        this,
-                        "Bạn đã hủy chụp ảnh.",
-                        Toast.LENGTH_SHORT
-                ).show();
+                showToast("Bạn đã hủy chụp ảnh.");
             }
         }
     }
