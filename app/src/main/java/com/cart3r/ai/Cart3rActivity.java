@@ -30,9 +30,10 @@ import java.util.Locale;
 public class Cart3rActivity extends Activity {
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
-    private static final int CAMERA_PERMISSION_REQUEST = 1002;
-    private static final int WEB_PERMISSION_REQUEST = 1003;
-    private static final int NOTIFICATION_PERMISSION_REQUEST = 1004;
+private static final int CAMERA_REQUEST = 1002;
+private static final int CAMERA_PERMISSION_REQUEST = 1003;
+private static final int WEB_PERMISSION_REQUEST = 1004;
+private static final int NOTIFICATION_PERMISSION_REQUEST = 1005;
 
     private WebView webView;
     private TextToSpeech textToSpeech;
